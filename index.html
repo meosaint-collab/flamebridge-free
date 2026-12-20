@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlameBridge Local Capture</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --text: #eef1f6;
+      --muted: #9aa3b2;
+      --accent: #ff7a1a;
+      --border: #2a303c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .wrap {
+      max-width: 760px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.4rem; }
+    p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    input, textarea, button {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      padding: 10px 12px;
+    }
+    input[type="text"] { flex: 1; min-width: 180px; }
+    textarea { width: 100%; min-height: 84px; resize: vertical; }
+    button {
+      cursor: pointer;
+      background: #222733;
+      font-weight: 600;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #111;
+      border-color: var(--accent);
+    }
+    ul {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0;
+      display: grid;
+      gap: 8px;
+    }
+    li {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: flex-start;
+    }
+    .meta { color: var(--muted); font-size: 0.8rem; margin-bottom: 4px; }
+    .status { font-size: 0.85rem; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>FlameBridge Local Capture</h1>
+      <p>Local-first voice &amp; text inbox that formats <code>[FLAMEBRIDGE_HANDOFF v1]</code> packets.</p>
+      <div class="row">
+        <input id="triggerInput" type="text" value="flame on" aria-label="Trigger phrase" />
+        <button id="startBtn" class="primary" type="button">Start Voice</button>
+        <button id="stopBtn" type="button" disabled>Stop</button>
+      </div>
+      <div id="status" class="status">Idle — localStorage active.</div>
+    </div>
+
+    <div class="card">
+      <textarea id="noteInput" placeholder="Speak or type a note, then click Add Note..."></textarea>
+      <div class="row">
+        <button id="addBtn" class="primary" type="button">Add Note</button>
+        <button id="copyBtn" type="button">Copy Handoff</button>
+        <button id="clearBtn" type="button">Clear All</button>
+      </div>
+      <ul id="notesList"></ul>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "flamebridge_free_notes_v1";
+    const triggerInput = document.getElementById("triggerInput");
+    const noteInput = document.getElementById("noteInput");
+    const notesList = document.getElementById("notesList");
+    const statusEl = document.getElementById("status");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+
+    let notes = loadNotes();
+    let recognition = null;
+
+    function loadNotes() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function saveNotes() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+    }
+
+    function escapeHtml(text) {
+      return text
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    }
+
+    function renderNotes() {
+      notesList.innerHTML = "";
+      notes.forEach((item, index) => {
+        const li = document.createElement("li");
+        li.innerHTML = `
+          <div>
+            <div class="meta">${escapeHtml(item.tag)} · ${escapeHtml(item.time)}</div>
+            <div>${escapeHtml(item.text)}</div>
+          </div>
+          <button type="button" data-idx="${index}">Delete</button>
+        `;
+        li.querySelector("button").addEventListener("click", () => {
+          notes.splice(index, 1);
+          saveNotes();
+          renderNotes();
+        });
+        notesList.appendChild(li);
+      });
+    }
+
+    function addNote(rawText, source = "manual") {
+      const cleaned = rawText.trim();
+      if (!cleaned) return;
+      const trigger = triggerInput.value.trim().toLowerCase();
+      const matched = trigger && cleaned.toLowerCase().includes(trigger);
+      notes.unshift({
+        text: cleaned,
+        tag: matched ? `trigger:${trigger}` : source,
+        time: new Date().toLocaleTimeString()
+      });
+      saveNotes();
+      renderNotes();
+    }
+
+    document.getElementById("addBtn").addEventListener("click", () => {
+      addNote(noteInput.value, "manual");
+      noteInput.value = "";
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      notes = [];
+      saveNotes();
+      renderNotes();
+      statusEl.textContent = "Cleared all local notes.";
+    });
+
+    document.getElementById("copyBtn").addEventListener("click", async () => {
+      const lines = notes.map((n, i) => `${i + 1}. [${n.tag} | ${n.time}] ${n.text}`);
+      const packet = [
+        "[FLAMEBRIDGE_HANDOFF v1]",
+        `count: ${notes.length}`,
+        ...lines,
+        "[/FLAMEBRIDGE_HANDOFF]"
+      ].join("\n");
+
+      try {
+        await navigator.clipboard.writeText(packet);
+        statusEl.textContent = "Copied [FLAMEBRIDGE_HANDOFF v1] packet to clipboard.";
+      } catch {
+        noteInput.value = packet;
+        statusEl.textContent = "Clipboard blocked — packet placed in text box to copy manually.";
+      }
+    });
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      startBtn.disabled = true;
+      statusEl.textContent = "SpeechRecognition not supported in this browser; manual notes still work.";
+    } else {
+      startBtn.addEventListener("click", () => {
+        recognition = new SpeechRecognition();
+        recognition.lang = navigator.language || "en-US";
+        recognition.interimResults = false;
+        recognition.onstart = () => {
+          startBtn.disabled = true;
+          stopBtn.disabled = false;
+          statusEl.textContent = "Listening...";
+        };
+        recognition.onresult = (event) => {
+          const transcript = event.results[event.results.length - 1][0].transcript;
+          addNote(transcript, "voice");
+          statusEl.textContent = `Captured: "${transcript}"`;
+        };
+        recognition.onerror = (event) => {
+          statusEl.textContent = `Speech error: ${event.error}`;
+        };
+        recognition.onend = () => {
+          startBtn.disabled = false;
+          stopBtn.disabled = true;
+        };
+        recognition.start();
+      });
+
+      stopBtn.addEventListener("click", () => {
+        if (recognition) recognition.stop();
+      });
+    }
+
+    renderNotes();
+  </script>
+</body>
+</html>
