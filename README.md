@@ -15,3 +15,9 @@ Because browsers block microphone access on plain `http://` pages, run the proje
 4. Select your branch (e.g., `main`) and folder (`/ (root)`), then click **Save**.
 5. Wait for the deployment check to finish, then open `https://meosaint-collab.github.io/flamebridge-free/`.
 6. Test the voice button once on the live `https://` URL and confirm the Chrome mic icon appears in the address bar.
+## Cross-Device Control (Draft)
+
+Tracking in Issue #1:
+- Per-extension allowlists (auto-sync for low-risk tools; PIN/biometric prompt for sensitive ones).
+- Short-lived session leases and one-tap revocation when a device leaves the network.
+- Open decision: local LAN pairing vs. account-mediated sync + short-lived PIN tokens.
