@@ -1,4 +1,10 @@
+flamebridge the independant assistant
+Guiding users across apps and windows with custom permission control's
 ## Run Locally
+#key features
+* **Customizable Window Navigation:** Retain full control by selecting which specific applications the assistant is authorized to manage.
+* **Low-Risk Auto-Sync:** Seamlessly integrates with standard tools without compromising your security.
+* **Mandatory Security Prompts:** Requires PIN or biometric verification before executing sensitive actions, like financial decisions.
 Because browsers block microphone access on plain `http://` pages, run the project over `localhost` or HTTPS:
 
 1. Open a terminal in your project folder.
